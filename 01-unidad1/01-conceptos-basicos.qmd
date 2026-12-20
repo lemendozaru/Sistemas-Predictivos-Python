@@ -1,0 +1,366 @@
+# Conceptos básicos del análisis predictivo
+
+## ¿Qué es un sistema predictivo?
+
+Un **sistema predictivo** es un conjunto de técnicas estadísticas y de aprendizaje automático que permiten estimar el valor de una variable desconocida a partir de datos históricos y variables observables.
+
+::: {.callout-note}
+## Intuición
+
+Piensa en un sistema predictivo como un "modelo mental" que aprendemos de los datos. Si observamos suficiente historial de comportamiento de un cliente, podemos estimar la probabilidad de que compre un producto. Si observamos suficiente historial de fallas de una máquina, podemos estimar cuándo fallará la próxima vez.
+:::
+
+## Variables aleatorias
+
+Una **variable aleatoria** es una función que asigna un valor numérico a cada resultado posible de un experimento aleatorio.
+
+### Variables aleatorias discretas
+
+Una variable aleatoria es **discreta** si toma un número finito o contable de valores. Ejemplos: número de clientes que visitan una tienda en un día, número de fallas de un servidor en un mes.
+
+### Variables aleatorias continuas
+
+Una variable aleatoria es **continua** si puede tomar cualquier valor dentro de un intervalo. Ejemplos: temperatura de un motor, tiempo de espera en una fila.
+
+```{python}
+#| label: fig-variables
+#| fig-cap: "Ejemplo de variable discreta (izquierda) y continua (derecha)"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+
+# Variable discreta: número de clientes por día (Poisson)
+discreta = np.random.poisson(lam=10, size=1000)
+
+# Variable continua: temperatura de un motor (Normal)
+continua = np.random.normal(loc=80, scale=5, size=1000)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+# Histograma de variable discreta
+axes[0].hist(discreta, bins=20, color='steelblue', edgecolor='white')
+axes[0].set_title('Variable discreta\n(número de clientes)')
+axes[0].set_xlabel('Clientes por día')
+axes[0].set_ylabel('Frecuencia')
+
+# Histograma de variable continua
+axes[1].hist(continua, bins=20, color='coral', edgecolor='white')
+axes[1].set_title('Variable continua\n(temperatura del motor)')
+axes[1].set_xlabel('Temperatura (°C)')
+axes[1].set_ylabel('Frecuencia')
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.content-visible when-profile="docente"}
+**Nota pedagógica**: Preguntar a los estudiantes: ¿qué diferencia hay entre la forma de la distribución discreta y la continua? ¿Por qué la discreta tiene barras separadas y la continua tiene barras contiguas?
+:::
+
+## Variables independientes y correlacionadas
+
+### Variables independientes
+
+Dos variables $X$ y $Y$ son **independientes** si el conocimiento de una no aporta información sobre la otra:
+
+$$P(X = x, Y = y) = P(X = x) \cdot P(Y = y)$$
+
+### Variables correlacionadas
+
+Dos variables están **correlacionadas** si existe una asociación estadística entre ellas. La correlación no implica causalidad.
+
+```{python}
+#| label: fig-correlacion
+#| fig-cap: "Correlación positiva (izquierda) y correlación negativa (derecha)"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+
+# Correlación positiva
+x1 = np.random.normal(50, 10, 200)
+y1 = 0.8 * x1 + np.random.normal(0, 5, 200)
+
+# Correlación negativa
+x2 = np.random.normal(50, 10, 200)
+y2 = -0.6 * x2 + np.random.normal(0, 8, 200)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+axes[0].scatter(x1, y1, color='steelblue', alpha=0.6)
+axes[0].set_title(f'Correlación positiva (r = {np.corrcoef(x1, y1)[0,1]:.2f})')
+axes[0].set_xlabel('X')
+axes[0].set_ylabel('Y')
+
+axes[1].scatter(x2, y2, color='coral', alpha=0.6)
+axes[1].set_title(f'Correlación negativa (r = {np.corrcoef(x2, y2)[0,1]:.2f})')
+axes[1].set_xlabel('X')
+axes[1].set_ylabel('Y')
+
+plt.tight_layout()
+plt.show()
+```
+
+### Influencia causal y correlación
+
+La **correlación** indica que dos variables varían juntas. La **causalidad** indica que una variable produce un cambio en la otra. Un sistema predictivo puede explotar la correlación para predecir, pero no necesariamente implica que exista una relación causal.
+
+## Espacios muestrales y eventos
+
+El **espacio muestral** $\Omega$ es el conjunto de todos los resultados posibles de un experimento aleatorio. Un **evento** $A$ es un subconjunto del espacio muestral.
+
+### Relaciones entre eventos
+
+- **Unión** $A \cup B$: ocurre $A$ o $B$ (o ambos)
+- **Intersección** $A \cap B$: ocurren $A$ y $B$ simultáneamente
+- **Complemento** $A^c$: no ocurre $A$
+- **Eventos mutuamente excluyentes**: $A \cap B = \emptyset$
+
+## Medida de probabilidad
+
+Una **medida de probabilidad** $P$ asigna a cada evento $A$ un número entre 0 y 1, cumpliendo:
+
+1. $P(\Omega) = 1$
+2. $P(A) \geq 0$ para todo evento $A$
+3. Si $A$ y $B$ son mutuamente excluyentes, $P(A \cup B) = P(A) + P(B)$
+
+### Ejemplo con código
+
+```{python}
+#| label: probabilidad-python
+#| fig-cap: "Estimación empírica de probabilidad con 1000 lanzamientos"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+lanzamientos = np.random.choice(['cara', 'cruz'], size=1000)
+
+# Frecuencia relativa acumulada de 'cara'
+es_cara = (lanzamientos == 'cara').astype(int)
+frecuencia_acumulada = np.cumsum(es_cara) / np.arange(1, len(es_cara) + 1)
+
+plt.plot(frecuencia_acumulada)
+plt.axhline(y=0.5, color='red', linestyle='--', label='Probabilidad teórica (0.5)')
+plt.xlabel('Número de lanzamientos')
+plt.ylabel('Frecuencia relativa de cara')
+plt.title('Ley de los grandes números')
+plt.legend()
+plt.show()
+```
+
+::: {.content-visible when-profile="docente"}
+**Nota pedagógica**: Este ejemplo ilustra la ley de los grandes números. Preguntar: ¿qué sucede con la frecuencia relativa después de 100 lanzamientos? ¿Y después de 1000? ¿Qué implica esto para un sistema predictivo que aprende de datos?
+:::
+
+## Distribuciones probabilísticas
+
+Las distribuciones probabilísticas describen cómo se distribuyen los valores de una variable aleatoria. A continuación se presentan las más utilizadas en sistemas predictivos.
+
+### Bernoulli
+
+Modela un experimento con dos resultados posibles (éxito/fracaso) con probabilidad $p$ de éxito.
+
+```{python}
+#| label: bernoulli
+#| fig-cap: "Distribución Bernoulli con p = 0.3"
+
+import matplotlib.pyplot as plt
+
+plt.bar(['0 (fracaso)', '1 (éxito)'], [0.7, 0.3], color=['gray', 'steelblue'])
+plt.title('Distribución Bernoulli (p = 0.3)')
+plt.ylabel('Probabilidad')
+plt.show()
+```
+
+### Binomial
+
+Modela el número de éxitos en $n$ ensayos independientes con probabilidad $p$ de éxito.
+
+```{python}
+#| label: binomial
+#| fig-cap: "Distribución Binomial con n = 10, p = 0.3"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.arange(0, 11)
+plt.bar(x, stats.binom.pmf(x, 10, 0.3), color='steelblue')
+plt.title('Distribución Binomial (n = 10, p = 0.3)')
+plt.xlabel('Número de éxitos')
+plt.ylabel('Probabilidad')
+plt.show()
+```
+
+### Poisson
+
+Modela el número de eventos que ocurren en un intervalo de tiempo o espacio, con tasa $\lambda$.
+
+```{python}
+#| label: poisson
+#| fig-cap: "Distribución Poisson con λ = 3"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.arange(0, 16)
+plt.bar(x, stats.poisson.pmf(x, 3), color='coral')
+plt.title('Distribución Poisson (λ = 3)')
+plt.xlabel('Número de eventos')
+plt.ylabel('Probabilidad')
+plt.show()
+```
+
+### Normal
+
+La distribución normal es la base de gran parte de la inferencia estadística.
+
+```{.tikz}
+%%| filename: normal-curve
+%%| caption: Curva de densidad normal estándar
+\begin{tikzpicture}[scale=1.2, yscale=1.8]
+  \draw[->] (-4,0) -- (4,0) node[right] {$x$};
+  \draw[->] (0,-0.2) -- (0,1.5) node[above] {$f(x)$};
+  \draw[thick,domain=-3.5:3.5,samples=100] plot (\x, {exp(-\x*\x/2)/sqrt(2*pi)});
+  \draw[dashed] (-1,0) -- (-1,0.242) -- (1,0.242) -- (1,0);
+  \node at (0,-0.4) {$\mu=0,\ \sigma=1$};
+\end{tikzpicture}
+```
+
+```{python}
+#| label: normal
+#| fig-cap: "Distribución Normal con μ = 0, σ = 1"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.linspace(-4, 4, 200)
+plt.plot(x, stats.norm.pdf(x, 0, 1), 'b-', lw=2)
+plt.title('Distribución Normal (μ = 0, σ = 1)')
+plt.xlabel('x')
+plt.ylabel('Densidad')
+plt.show()
+```
+
+### Exponencial
+
+Modela el tiempo entre eventos en un proceso de Poisson, con tasa $\lambda$.
+
+```{python}
+#| label: exponencial
+#| fig-cap: "Distribución Exponencial con λ = 1"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.linspace(0, 5, 200)
+plt.plot(x, stats.expon.pdf(x, scale=1), 'r-', lw=2)
+plt.title('Distribución Exponencial (λ = 1)')
+plt.xlabel('x')
+plt.ylabel('Densidad')
+plt.show()
+```
+
+### Gamma
+
+Generaliza la distribución exponencial; modela tiempos de espera hasta el $k$-ésimo evento.
+
+```{python}
+#| label: gamma
+#| fig-cap: "Distribución Gamma con forma = 2, tasa = 1"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.linspace(0, 10, 200)
+plt.plot(x, stats.gamma.pdf(x, a=2, scale=1), 'b-', lw=2)
+plt.title('Distribución Gamma (forma = 2, tasa = 1)')
+plt.xlabel('x')
+plt.ylabel('Densidad')
+plt.show()
+```
+
+### Beta
+
+Modela variables continuas en el intervalo $[0, 1]$, útil para modelar probabilidades.
+
+```{python}
+#| label: beta
+#| fig-cap: "Distribución Beta con α = 2, β = 5"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.linspace(0, 1, 200)
+plt.plot(x, stats.beta.pdf(x, 2, 5), 'r-', lw=2)
+plt.title('Distribución Beta (α = 2, β = 5)')
+plt.xlabel('x')
+plt.ylabel('Densidad')
+plt.show()
+```
+
+### Categórica y Multinomial
+
+La **categórica** modela una variable con $k$ categorías mutuamente excluyentes. La **multinomial** generaliza la binomial a $k$ categorías.
+
+```{python}
+#| label: categorica
+#| fig-cap: "Distribución Categórica con probabilidades (0.2, 0.5, 0.3)"
+
+import matplotlib.pyplot as plt
+
+plt.bar(['A', 'B', 'C'], [0.2, 0.5, 0.3], color=['steelblue', 'coral', 'gray'])
+plt.title('Distribución Categórica')
+plt.ylabel('Probabilidad')
+plt.show()
+```
+
+### Dirichlet
+
+Generaliza la distribución Beta a múltiples categorías; útil como distribución previa en modelos de temas.
+
+```{python}
+#| label: dirichlet
+#| fig-cap: "Muestras de una distribución Dirichlet(1, 1, 1)"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+muestras = np.random.dirichlet([1, 1, 1], size=1000)
+plt.bar(['A', 'B', 'C'], muestras.mean(axis=0), color=['steelblue', 'coral', 'gray'])
+plt.title('Media de muestras Dirichlet(1, 1, 1)')
+plt.ylabel('Proporción media')
+plt.show()
+```
+
+::: {.content-visible when-profile="docente"}
+**Nota pedagógica**: La distribución Dirichlet es fundamental para entender LDA (Unidad III). Preguntar: ¿qué sucede con la distribución cuando los parámetros $\alpha$ son todos 1? ¿Y cuando son todos 10?
+:::
+
+## Ejercicios
+
+::: {.content-visible when-profile="estudiante"}
+1. Genera 500 muestras de una distribución Binomial(20, 0.4) y calcula su media y varianza empíricas. Compáralas con los valores teóricos.
+2. Simula 1000 lanzamientos de un dado de 6 caras y estima la probabilidad de cada cara. ¿Qué ley garantiza que las estimaciones se acerquen a 1/6?
+3. Explica con tus palabras la diferencia entre correlación y causalidad, y da un ejemplo de cada una.
+:::
+
+::: {.content-visible when-profile="docente"}
+**Soluciones:**
+
+1. Media teórica: $np = 20 \times 0.4 = 8$. Varianza teórica: $np(1-p) = 20 \times 0.4 \times 0.6 = 4.8$. Las estimaciones empíricas deben acercarse a estos valores con 500 muestras.
+
+2. La ley de los grandes números garantiza que la frecuencia relativa converge a la probabilidad teórica.
+
+3. La correlación indica asociación estadística; la causalidad indica que una variable produce un cambio en otra. Ejemplo de correlación sin causalidad: el consumo de helado y los ahogamientos (ambos aumentan en verano). Ejemplo de causalidad: fumar y cáncer de pulmón.
+:::

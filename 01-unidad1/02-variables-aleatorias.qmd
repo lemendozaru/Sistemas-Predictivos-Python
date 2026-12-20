@@ -1,0 +1,332 @@
+# Variables aleatorias y espacios muestrales
+
+## ¿Qué es una variable aleatoria?
+
+Una **variable aleatoria** es una función que asigna un valor numérico a cada resultado posible de un experimento aleatorio. Formalmente, si $\Omega$ es el espacio muestral, una variable aleatoria $X$ es una función $X: \Omega \to \mathbb{R}$.
+
+::: {.callout-note}
+## Intuición
+
+Piensa en lanzar un dado. El espacio muestral es $\Omega = \{1, 2, 3, 4, 5, 6\}$. Una variable aleatoria podría ser $X =$ "número que sale". Otra podría ser $Y =$ "1 si sale par, 0 si sale impar". Ambas asignan un número a cada resultado posible.
+:::
+
+## Espacios muestrales
+
+El **espacio muestral** $\Omega$ es el conjunto de todos los resultados posibles de un experimento aleatorio.
+
+### Tipos de espacios muestrales
+
+- **Discreto**: el conjunto de resultados es finito o contable. Ejemplo: lanzar un dado, $\Omega = \{1, 2, 3, 4, 5, 6\}$.
+- **Continuo**: el conjunto de resultados es un intervalo de números reales. Ejemplo: tiempo de espera en una fila, $\Omega = [0, \infty)$.
+
+```{python}
+#| label: fig-espacios
+#| fig-cap: "Espacio muestral discreto (izquierda) y continuo (derecha)"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+# Espacio discreto: lanzamiento de un dado
+axes[0].scatter(range(1, 7), [0.5]*6, s=100, color='steelblue')
+for i in range(1, 7):
+    axes[0].text(i, 0.7, str(i), ha='center', fontsize=12)
+axes[0].set_xlim(0.5, 6.5)
+axes[0].set_ylim(0, 1)
+axes[0].set_title('Espacio muestral discreto\n(lanzamiento de un dado)')
+axes[0].set_xlabel('Resultado')
+
+# Espacio continuo: tiempo de espera
+x = np.linspace(0, 5, 200)
+axes[1].plot(x, stats.expon.pdf(x, scale=1), color='coral', lw=2)
+axes[1].set_title('Espacio muestral continuo\n(tiempo de espera)')
+axes[1].set_xlabel('Tiempo (min)')
+axes[1].set_ylabel('Densidad')
+
+plt.tight_layout()
+plt.show()
+```
+
+## Eventos
+
+Un **evento** $A$ es un subconjunto del espacio muestral: $A \subseteq \Omega$.
+
+### Operaciones entre eventos
+
+| Operación | Notación | Significado |
+|---|---|---|
+| Unión | $A \cup B$ | Ocurre $A$ o $B$ (o ambos) |
+| Intersección | $A \cap B$ | Ocurren $A$ y $B$ simultáneamente |
+| Complemento | $A^c$ | No ocurre $A$ |
+| Diferencia | $A \setminus B$ | Ocurre $A$ pero no $B$ |
+
+### Eventos mutuamente excluyentes
+
+Dos eventos $A$ y $B$ son **mutuamente excluyentes** si no pueden ocurrir simultáneamente: $A \cap B = \emptyset$.
+
+```{python}
+#| label: fig-eventos
+#| fig-cap: "Diagrama de Venn: unión e intersección de eventos"
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+
+fig, ax = plt.subplots(figsize=(8, 5))
+
+circle_a = patches.Circle((-0.5, 0), 1, alpha=0.4, color='steelblue', ec='steelblue', lw=2)
+circle_b = patches.Circle((0.5, 0), 1, alpha=0.4, color='coral', ec='coral', lw=2)
+ax.add_patch(circle_a)
+ax.add_patch(circle_b)
+
+ax.text(-1.2, 0.8, 'A', fontsize=16, fontweight='bold')
+ax.text(1.2, 0.8, 'B', fontsize=16, fontweight='bold')
+ax.text(0, -1.2, 'A ∪ B (unión)', ha='center', fontsize=12)
+ax.text(0, 1.2, 'A ∩ B (intersección)', ha='center', fontsize=12)
+
+ax.set_xlim(-2, 2)
+ax.set_ylim(-1.5, 1.5)
+ax.set_aspect('equal')
+ax.axis('off')
+ax.set_title('Unión e intersección de eventos')
+plt.show()
+```
+
+## Variables aleatorias discretas y continuas
+
+### Variables aleatorias discretas
+
+Una variable aleatoria es **discreta** si toma un número finito o contable de valores. Se describe mediante una **función de probabilidad** $P(X = x)$.
+
+Ejemplo: lanzar una moneda 3 veces. $X =$ número de caras.
+
+```{python}
+#| label: fig-discreta
+#| fig-cap: "Función de probabilidad de X = número de caras en 3 lanzamientos"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.arange(0, 4)
+plt.bar(x, stats.binom.pmf(x, 3, 0.5), color='steelblue')
+plt.title('Distribución Binomial (n = 3, p = 0.5)')
+plt.xlabel('Número de caras')
+plt.ylabel('Probabilidad')
+plt.show()
+```
+
+### Variables aleatorias continuas
+
+Una variable aleatoria es **continua** si puede tomar cualquier valor dentro de un intervalo. Se describe mediante una **función de densidad** $f(x)$, y la probabilidad se calcula como el área bajo la curva:
+
+$$P(a \leq X \leq b) = \int_a^b f(x) \, dx$$
+
+```{python}
+#| label: fig-continua
+#| fig-cap: "Función de densidad de una variable normal estándar"
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+x = np.linspace(-4, 4, 200)
+plt.plot(x, stats.norm.pdf(x), 'b-', lw=2)
+plt.fill_between(x, stats.norm.pdf(x), where=(x >= -1) & (x <= 1), alpha=0.3, color='steelblue')
+plt.text(0, 0.2, 'P(-1 ≤ X ≤ 1) ≈ 0.68', ha='center', fontsize=11)
+plt.title('Densidad Normal Estándar')
+plt.xlabel('x')
+plt.ylabel('f(x)')
+plt.show()
+```
+
+### Variables aleatorias mixtas
+
+Una variable aleatoria puede ser **mixta**: tiene una parte discreta y una parte continua. Ejemplo: el tiempo de espera en una fila donde hay una probabilidad $p$ de que el servicio sea inmediato (tiempo 0) y una probabilidad $1-p$ de esperar un tiempo continuo.
+
+## Medida de probabilidad
+
+Una **medida de probabilidad** $P$ asigna a cada evento $A$ un número entre 0 y 1, cumpliendo los axiomas de Kolmogorov:
+
+1. **No negatividad**: $P(A) \geq 0$ para todo evento $A$
+2. **Normalización**: $P(\Omega) = 1$
+3. **Aditividad**: si $A$ y $B$ son mutuamente excluyentes, $P(A \cup B) = P(A) + P(B)$
+
+### Propiedades derivadas
+
+- $P(\emptyset) = 0$
+- $P(A^c) = 1 - P(A)$
+- $P(A \cup B) = P(A) + P(B) - P(A \cap B)$
+- Si $A \subseteq B$, entonces $P(A) \leq P(B)$
+
+### Ejemplo con código
+
+```{python}
+#| label: probabilidad-python
+#| fig-cap: "Estimación empírica de probabilidad con 1000 lanzamientos"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+lanzamientos = np.random.choice(['cara', 'cruz'], size=1000)
+
+es_cara = (lanzamientos == 'cara').astype(int)
+frecuencia_acumulada = np.cumsum(es_cara) / np.arange(1, len(es_cara) + 1)
+
+plt.plot(frecuencia_acumulada)
+plt.axhline(y=0.5, color='red', linestyle='--', label='Probabilidad teórica (0.5)')
+plt.xlabel('Número de lanzamientos')
+plt.ylabel('Frecuencia relativa de cara')
+plt.title('Ley de los grandes números')
+plt.legend()
+plt.show()
+```
+
+::: {.content-visible when-profile="docente"}
+**Nota pedagógica**: Este ejemplo ilustra la ley de los grandes números. Preguntar: ¿qué sucede con la frecuencia relativa después de 100 lanzamientos? ¿Y después de 1000? ¿Qué implica esto para un sistema predictivo que aprende de datos?
+:::
+
+## Relaciones entre eventos
+
+### Probabilidad condicional
+
+La **probabilidad condicional** de $A$ dado $B$ es:
+
+$$P(A | B) = \frac{P(A \cap B)}{P(B)}, \quad P(B) > 0$$
+
+### Independencia
+
+Dos eventos $A$ y $B$ son **independientes** si:
+
+$$P(A \cap B) = P(A) \cdot P(B)$$
+
+Equivalentemente, $P(A | B) = P(A)$.
+
+### Ejemplo con código
+
+```{python}
+#| label: independencia
+#| fig-cap: "Comparación de eventos independientes y dependientes"
+
+import numpy as np
+
+np.random.seed(42)
+n = 10000
+moneda1 = np.random.choice(['cara', 'cruz'], n)
+moneda2 = np.random.choice(['cara', 'cruz'], n)
+
+p_cara1 = np.mean(moneda1 == 'cara')
+p_cara2 = np.mean(moneda2 == 'cara')
+p_ambas = np.mean((moneda1 == 'cara') & (moneda2 == 'cara'))
+
+print(f"P(cara en moneda 1) = {p_cara1:.4f}")
+print(f"P(cara en moneda 2) = {p_cara2:.4f}")
+print(f"P(cara en ambas)    = {p_ambas:.4f}")
+print(f"P(cara1) * P(cara2) = {p_cara1 * p_cara2:.4f}")
+print(f"¿Independientes?    = {abs(p_ambas - p_cara1 * p_cara2) < 0.02}")
+```
+
+## Variables independientes y correlacionadas
+
+### Variables independientes
+
+Dos variables $X$ y $Y$ son **independientes** si el conocimiento de una no aporta información sobre la otra:
+
+$$P(X = x, Y = y) = P(X = x) \cdot P(Y = y)$$
+
+### Variables correlacionadas
+
+Dos variables están **correlacionadas** si existe una asociación estadística entre ellas. La correlación no implica causalidad.
+
+```{python}
+#| label: fig-correlacion
+#| fig-cap: "Correlación positiva (izquierda) y correlación negativa (derecha)"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+
+x1 = np.random.normal(50, 10, 200)
+y1 = 0.8 * x1 + np.random.normal(0, 5, 200)
+
+x2 = np.random.normal(50, 10, 200)
+y2 = -0.6 * x2 + np.random.normal(0, 8, 200)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+axes[0].scatter(x1, y1, color='steelblue', alpha=0.6)
+axes[0].set_title(f'Correlación positiva (r = {np.corrcoef(x1, y1)[0,1]:.2f})')
+axes[0].set_xlabel('X')
+axes[0].set_ylabel('Y')
+
+axes[1].scatter(x2, y2, color='coral', alpha=0.6)
+axes[1].set_title(f'Correlación negativa (r = {np.corrcoef(x2, y2)[0,1]:.2f})')
+axes[1].set_xlabel('X')
+axes[1].set_ylabel('Y')
+
+plt.tight_layout()
+plt.show()
+```
+
+### Influencia causal y correlación
+
+La **correlación** indica que dos variables varían juntas. La **causalidad** indica que una variable produce un cambio en la otra. Un sistema predictivo puede explotar la correlación para predecir, pero no necesariamente implica que exista una relación causal.
+
+```{python}
+#| label: fig-causalidad
+#| fig-cap: "Correlación sin causalidad: consumo de helado y ahogamientos"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+temperatura = np.linspace(15, 35, 100)
+helado = 50 + 3 * temperatura + np.random.normal(0, 5, 100)
+ahogamientos = 10 + 2 * temperatura + np.random.normal(0, 3, 100)
+
+plt.scatter(helado, ahogamientos, color='steelblue', alpha=0.6)
+plt.title('Correlación sin causalidad')
+plt.xlabel('Consumo de helado')
+plt.ylabel('Ahogamientos')
+plt.text(np.mean(helado), np.max(ahogamientos), 'Ambos aumentan con la temperatura',
+         fontsize=9, color='darkred')
+plt.show()
+```
+
+## Resumen
+
+| Concepto | Definición |
+|---|---|
+| Variable aleatoria | Función que asigna un valor numérico a cada resultado posible |
+| Espacio muestral | Conjunto de todos los resultados posibles |
+| Evento | Subconjunto del espacio muestral |
+| Medida de probabilidad | Función que asigna probabilidades a eventos, cumpliendo los axiomas de Kolmogorov |
+| Probabilidad condicional | $P(A|B) = P(A \cap B) / P(B)$ |
+| Independencia | $P(A \cap B) = P(A) \cdot P(B)$ |
+| Correlación | Asociación estadística entre dos variables (no implica causalidad) |
+
+## Ejercicios
+
+::: {.content-visible when-profile="estudiante"}
+1. Considera el lanzamiento de dos dados. Define el espacio muestral y calcula la probabilidad de que la suma sea 7.
+2. Simula 5000 lanzamientos de una moneda con probabilidad de cara $p = 0.3$ y estima la probabilidad de obtener al menos 3 caras en 10 lanzamientos. Compara con el valor teórico.
+3. Explica con tus palabras la diferencia entre eventos mutuamente excluyentes y eventos independientes. Da un ejemplo de cada uno.
+4. Genera dos variables aleatorias con correlación positiva y calcula su coeficiente de correlación de Pearson. ¿Qué sucede con el coeficiente si aumentas el tamaño de muestra?
+:::
+
+::: {.content-visible when-profile="docente"}
+**Soluciones:**
+
+1. $\Omega = \{(i, j) : i, j \in \{1, \dots, 6\}\}$, $|\Omega| = 36$. La suma es 7 en los casos $(1,6), (2,5), (3,4), (4,3), (5,2), (6,1)$, es decir, 6 casos. $P(\text{suma} = 7) = 6/36 = 1/6$.
+
+2. El valor teórico es $P(X \geq 3)$ con $X \sim \text{Binomial}(10, 0.3)$, que es aproximadamente $0.617$. La estimación empírica con 5000 muestras debe acercarse a este valor.
+
+3. Los eventos mutuamente excluyentes no pueden ocurrir simultáneamente ($A \cap B = \emptyset$); los eventos independientes pueden ocurrir simultáneamente pero la ocurrencia de uno no afecta la probabilidad del otro ($P(A \cap B) = P(A)P(B)$). Ejemplo de mutuamente excluyentes: sacar un 1 o un 2 en un dado. Ejemplo de independientes: sacar cara en dos lanzamientos de moneda.
+
+4. El coeficiente de correlación de Pearson se acerca al valor teórico (por ejemplo, 0.8) a medida que aumenta el tamaño de muestra. Con muestras pequeñas, el coeficiente puede variar considerablemente.
+
+**Nota pedagógica**: El ejercicio 3 es clave para que los estudiantes distingan dos conceptos que suelen confundir. Enfatizar que "mutuamente excluyente" se refiere a la imposibilidad de ocurrencia simultánea, mientras que "independiente" se refiere a la falta de influencia probabilística.
+:::

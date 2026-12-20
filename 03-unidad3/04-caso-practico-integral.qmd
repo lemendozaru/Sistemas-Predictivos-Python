@@ -1,0 +1,362 @@
+# Caso práctico integral
+
+## Introducción
+
+Este capítulo integra todos los conceptos del libro en un caso práctico completo. Se aborda un problema de predicción de abandono de clientes (churn) en una empresa de telecomunicaciones, aplicando las cinco fases del proceso de análisis predictivo, los métodos probabilísticos y los modelos de aplicación.
+
+::: {.callout-note}
+## Intuición
+
+Piensa en este caso práctico como un "ensayo general" de todo lo aprendido. Vas a recorrer el proceso completo: desde definir el problema hasta desplegar el modelo, pasando por la recolección de datos, el análisis, el modelado y la evaluación. Es la oportunidad de integrar los conceptos de las tres unidades.
+:::
+
+## Fase 1: Definir el proyecto
+
+### Contexto del problema
+
+Una empresa de telecomunicaciones quiere predecir qué clientes abandonarán el servicio en los próximos 3 meses. El objetivo es identificar a los clientes en riesgo para tomar acciones de retención.
+
+### Variable objetivo y métricas
+
+- **Variable objetivo**: abandono del cliente (sí/no)
+- **Variables predictoras**: uso del servicio, facturación, tiempo como cliente, quejas, etc.
+- **Métrica de evaluación**: precisión, recall, F1-score, AUC-ROC
+
+### Roles del proyecto
+
+| Rol | Responsabilidad |
+|---|---|
+| Analista de negocio | Definir el problema y las métricas |
+| Estadista / Minero de datos | Explorar datos y entrenar modelos |
+| Analista de TI | Integrar el modelo en producción |
+| Administrador de proyecto | Coordinar el equipo y los recursos |
+
+## Fase 2: Recolectar datos
+
+### Simulación de datos
+
+```{python}
+#| label: fig-datos-churn
+#| fig-cap: "Datos simulados de clientes con abandono"
+
+import numpy as np
+import pandas as pd
+
+np.random.seed(42)
+n = 1000
+
+# Simulación de datos de clientes
+datos = pd.DataFrame({
+    'cliente_id': range(1, n + 1),
+    'tiempo_cliente': np.random.randint(1, 61, n),
+    'uso_mensual': np.random.normal(500, 150, n),
+    'facturacion': np.random.normal(800, 200, n),
+    'quejas': np.random.poisson(0.5, n)
+})
+
+# Generar abandono basado en las variables
+prob_abandono = 1 / (1 + np.exp(-(-2 + 0.01 * datos['quejas'] - 0.005 * datos['tiempo_cliente'] + 0.001 * datos['facturacion'])))
+datos['abandono'] = np.random.binomial(1, prob_abandono)
+
+print("Distribución de abandono:")
+print(datos['abandono'].value_counts())
+
+print("\nResumen estadístico:")
+print(datos[['tiempo_cliente', 'uso_mensual', 'facturacion', 'quejas']].describe())
+```
+
+### Limpieza de datos
+
+```{python}
+#| label: fig-limpieza
+#| fig-cap: "Limpieza de datos: valores faltantes y atípicos"
+
+import matplotlib.pyplot as plt
+
+# Verificar valores faltantes
+print("Valores faltantes por columna:")
+print(datos.isna().sum())
+
+# Detectar atípicos en facturacion
+Q1 = datos['facturacion'].quantile(0.25)
+Q3 = datos['facturacion'].quantile(0.75)
+IQR = Q3 - Q1
+limite_inferior = Q1 - 1.5 * IQR
+limite_superior = Q3 + 1.5 * IQR
+
+atipicos = (datos['facturacion'] < limite_inferior) | (datos['facturacion'] > limite_superior)
+print(f"\nNúmero de atípicos en facturacion: {atipicos.sum()}")
+
+# Visualización
+plt.boxplot(datos['facturacion'])
+plt.title('Facturación: detección de atípicos')
+plt.ylabel('Facturación ($)')
+plt.show()
+```
+
+## Fase 3: Análisis de datos
+
+### Análisis exploratorio
+
+```{python}
+#| label: fig-eda-churn
+#| fig-cap: "Análisis exploratorio: relación de variables con abandono"
+
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+
+# Tiempo como cliente vs abandono
+axes[0].boxplot([datos.loc[datos['abandono'] == 0, 'tiempo_cliente'],
+                 datos.loc[datos['abandono'] == 1, 'tiempo_cliente']],
+                tick_labels=['No abandono', 'Abandono'])
+axes[0].set_title('Tiempo como cliente vs abandono')
+axes[0].set_ylabel('Meses')
+
+# Uso mensual vs abandono
+axes[1].boxplot([datos.loc[datos['abandono'] == 0, 'uso_mensual'],
+                 datos.loc[datos['abandono'] == 1, 'uso_mensual']],
+                tick_labels=['No abandono', 'Abandono'])
+axes[1].set_title('Uso mensual vs abandono')
+axes[1].set_ylabel('Uso mensual')
+
+# Quejas vs abandono
+axes[2].boxplot([datos.loc[datos['abandono'] == 0, 'quejas'],
+                 datos.loc[datos['abandono'] == 1, 'quejas']],
+                tick_labels=['No abandono', 'Abandono'])
+axes[2].set_title('Quejas vs abandono')
+axes[2].set_ylabel('Quejas')
+
+plt.tight_layout()
+plt.show()
+```
+
+### Matriz de correlación
+
+```{python}
+#| label: fig-correlacion-churn
+#| fig-cap: "Matriz de correlación de variables"
+
+import matplotlib.pyplot as plt
+
+variables = datos[['tiempo_cliente', 'uso_mensual', 'facturacion', 'quejas', 'abandono']]
+cor_matrix = variables.corr()
+
+plt.imshow(cor_matrix, cmap='coolwarm', vmin=-1, vmax=1)
+plt.colorbar(label='Correlación')
+plt.xticks(range(len(cor_matrix)), cor_matrix.columns, rotation=45, ha='right')
+plt.yticks(range(len(cor_matrix)), cor_matrix.columns)
+plt.title('Matriz de correlación')
+plt.tight_layout()
+plt.show()
+```
+
+## Fase 4: Modelado
+
+### División de datos
+
+```{python}
+#| label: fig-division
+#| fig-cap: "División de datos en entrenamiento y prueba"
+
+from sklearn.model_selection import train_test_split
+
+np.random.seed(42)
+
+# División 70/30
+train, test = train_test_split(datos, test_size=0.3, random_state=42)
+
+print(f"Tamaño de entrenamiento: {len(train)}")
+print(f"Tamaño de prueba: {len(test)}")
+print(f"\nProporción de abandono en entrenamiento:")
+print(train['abandono'].value_counts(normalize=True))
+print(f"\nProporción de abandono en prueba:")
+print(test['abandono'].value_counts(normalize=True))
+```
+
+### Modelo de regresión logística
+
+```{python}
+#| label: fig-modelo-logistico
+#| fig-cap: "Modelo de regresión logística para predecir abandono"
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, accuracy_score, precision_score, recall_score, f1_score
+
+# Variables predictoras
+X_train = train[['tiempo_cliente', 'uso_mensual', 'facturacion', 'quejas']]
+y_train = train['abandono']
+X_test = test[['tiempo_cliente', 'uso_mensual', 'facturacion', 'quejas']]
+y_test = test['abandono']
+
+# Modelo de regresión logística
+modelo = LogisticRegression(max_iter=1000)
+modelo.fit(X_train, y_train)
+
+# Predicciones
+pred_prob = modelo.predict_proba(X_test)[:, 1]
+pred_clase = modelo.predict(X_test)
+
+# Matriz de confusión
+conf_matrix = confusion_matrix(y_test, pred_clase)
+print("Matriz de confusión:")
+print(conf_matrix)
+
+# Coeficientes
+for var, coef in zip(X_train.columns, modelo.coef_[0]):
+    print(f"{var}: {coef:.4f}")
+```
+
+### Evaluación del modelo
+
+```{python}
+#| label: fig-evaluacion
+#| fig-cap: "Evaluación del modelo: métricas de rendimiento"
+
+from sklearn.metrics import roc_curve, roc_auc_score
+import matplotlib.pyplot as plt
+
+accuracy = accuracy_score(y_test, pred_clase)
+precision = precision_score(y_test, pred_clase)
+recall = recall_score(y_test, pred_clase)
+f1 = f1_score(y_test, pred_clase)
+
+print(f"Accuracy: {accuracy:.4f}")
+print(f"Precisión: {precision:.4f}")
+print(f"Recall: {recall:.4f}")
+print(f"F1-score: {f1:.4f}")
+
+# Curva ROC
+fpr, tpr, _ = roc_curve(y_test, pred_prob)
+auc = roc_auc_score(y_test, pred_prob)
+
+plt.plot(fpr, tpr, 'b-', lw=2, label=f'AUC = {auc:.4f}')
+plt.plot([0, 1], [0, 1], 'r--')
+plt.xlabel('Tasa de falsos positivos')
+plt.ylabel('Tasa de verdaderos positivos')
+plt.title('Curva ROC')
+plt.legend()
+plt.show()
+```
+
+### Comparación con Naive Bayes
+
+```{python}
+#| label: fig-naive-bayes-churn
+#| fig-cap: "Comparación: regresión logística vs Naive Bayes"
+
+import numpy as np
+from sklearn.naive_bayes import GaussianNB
+from sklearn.metrics import accuracy_score
+import matplotlib.pyplot as plt
+
+# Naive Bayes
+modelo_nb = GaussianNB()
+modelo_nb.fit(X_train, y_train)
+pred_nb = modelo_nb.predict(X_test)
+
+accuracy_nb = accuracy_score(y_test, pred_nb)
+print(f"Accuracy Naive Bayes: {accuracy_nb:.4f}")
+print(f"Accuracy Regresión Logística: {accuracy:.4f}")
+
+# Comparación visual
+plt.bar(['Regresión Logística', 'Naive Bayes'], [accuracy, accuracy_nb], color=['steelblue', 'coral'])
+plt.title('Comparación de modelos')
+plt.ylabel('Accuracy')
+plt.show()
+```
+
+## Fase 5: Despliegue y control
+
+### Monitoreo del modelo
+
+```{python}
+#| label: fig-monitoreo
+#| fig-cap: "Monitoreo del rendimiento del modelo a lo largo del tiempo"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+meses = np.arange(1, 13)
+rendimiento = accuracy - 0.005 * meses + np.random.normal(0, 0.02, 12)
+
+plt.plot(meses, rendimiento, 'b-o')
+plt.axhline(y=0.75, color='red', linestyle='--', lw=2)
+plt.text(6, 0.73, 'Umbral de reentrenamiento', color='red')
+plt.title('Monitoreo del rendimiento del modelo')
+plt.xlabel('Mes')
+plt.ylabel('Accuracy')
+plt.ylim(0.6, 0.9)
+plt.show()
+```
+
+### Interpretación de resultados
+
+El modelo de regresión logística muestra que:
+
+- **Tiempo como cliente**: a mayor tiempo, menor probabilidad de abandono
+- **Quejas**: a mayor número de quejas, mayor probabilidad de abandono
+- **Facturación**: a mayor facturación, mayor probabilidad de abandono
+
+Estos resultados son consistentes con la lógica del negocio: los clientes con más quejas y mayor facturación son más propensos a abandonar.
+
+## Resumen del caso práctico
+
+| Fase | Actividad | Resultado |
+|---|---|---|
+| Definir proyecto | Identificar problema y métricas | Variable objetivo: abandono |
+| Recolectar datos | Simular datos de clientes | 1000 registros |
+| Análisis de datos | EDA y matriz de correlación | Patrones identificados |
+| Modelado | Regresión logística y Naive Bayes | Accuracy ~0.75 |
+| Despliegue y control | Monitoreo del rendimiento | Umbral de reentrenamiento |
+
+```{.tikz}
+%%| filename: flujo-caso-practico
+%%| caption: Flujo del caso práctico integral
+\usetikzlibrary{positioning}
+\begin{tikzpicture}[
+  node distance=1.2cm,
+  stage/.style={rectangle, draw, rounded corners, fill=blue!10, minimum width=2.5cm, minimum height=1cm, align=center},
+  arrow/.style={->, thick}
+]
+  % Fases del caso práctico
+  \node[stage] (definir) {Definir\\proyecto};
+  \node[stage, right=of definir] (recolectar) {Recolectar\\datos};
+  \node[stage, right=of recolectar] (analizar) {Análisis\\de datos};
+  \node[stage, below=of analizar] (modelar) {Modelado};
+  \node[stage, left=of modelar] (evaluar) {Evaluación};
+  \node[stage, left=of evaluar] (desplegar) {Despliegue\\y control};
+
+  % Flechas del flujo
+  \draw[arrow] (definir) -- (recolectar);
+  \draw[arrow] (recolectar) -- (analizar);
+  \draw[arrow] (analizar) -- (modelar);
+  \draw[arrow] (modelar) -- (evaluar);
+  \draw[arrow] (evaluar) -- (desplegar);
+  \draw[arrow, dashed] (desplegar) -- ++(-2,0) |- (definir);
+\end{tikzpicture}
+```
+
+## Ejercicios
+
+::: {.content-visible when-profile="estudiante"}
+1. Extiende el caso práctico con nuevas variables (por ejemplo, tipo de plan, método de pago) y evalúa si mejoran el modelo.
+2. Implementa un modelo de Random Forest para predecir abandono y compara su rendimiento con la regresión logística.
+3. Diseña un plan de acción para retener a los clientes identificados como riesgo de abandono.
+4. Investiga cómo se implementaría este modelo en producción (por ejemplo, con FastAPI o Streamlit).
+:::
+
+::: {.content-visible when-profile="docente"}
+**Soluciones:**
+
+1. Las nuevas variables pueden mejorar el modelo si tienen poder predictivo. Se debe evaluar con validación cruzada y comparar métricas (accuracy, F1, AUC).
+
+2. Random Forest puede capturar relaciones no lineales y mejorar el rendimiento. Se debe comparar con la regresión logística usando las mismas métricas.
+
+3. El plan de acción puede incluir: ofertas personalizadas, descuentos, mejora del servicio al cliente, encuestas de satisfacción.
+
+4. El modelo se puede desplegar con FastAPI (API REST en Python) o Streamlit (aplicación web interactiva). Se debe monitorear el rendimiento en producción y reentrenar periódicamente.
+
+**Nota pedagógica**: Este caso práctico integra todos los conceptos del libro. Enfatizar que el proceso de análisis predictivo es iterativo: los resultados del monitoreo pueden llevar a redefinir el problema o recolectar más datos.
+:::

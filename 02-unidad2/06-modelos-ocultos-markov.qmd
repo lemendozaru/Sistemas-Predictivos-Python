@@ -1,0 +1,373 @@
+# Modelos ocultos de Markov
+
+## ¿Qué es un Modelo Oculto de Markov?
+
+Un **Modelo Oculto de Markov** (HMM, Hidden Markov Model) es un modelo probabilístico donde el sistema tiene estados ocultos (no observables) que evolucionan según una cadena de Markov, y en cada instante se genera una observación que depende del estado oculto.
+
+::: {.callout-note}
+## Intuición
+
+Piensa en un HMM como una "caja negra" que tiene estados internos que no puedes ver directamente. Solo puedes observar las salidas que produce. Por ejemplo, en el reconocimiento de voz, los estados ocultos son los fonemas (que no ves), y las observaciones son las ondas de sonido (que sí ves). El HMM te permite inferir los estados ocultos a partir de las observaciones.
+:::
+
+## Componentes de un HMM
+
+Un HMM se define por:
+
+1. **Estados ocultos** $S = \{s_1, \dots, s_N\}$
+2. **Observaciones** $O = \{o_1, \dots, o_M\}$
+3. **Matriz de transición** $A_{ij} = P(X_{t+1} = s_j | X_t = s_i)$
+4. **Matriz de emisión** $B_i(o) = P(O_t = o | X_t = s_i)$
+5. **Distribución inicial** $\pi_i = P(X_1 = s_i)$
+
+```{.tikz}
+%%| filename: hmm-diagrama
+%%| caption: Modelo Oculto de Markov: estados ocultos y observaciones
+\usetikzlibrary{positioning}
+\begin{tikzpicture}[
+  node distance=1.5cm,
+  hidden/.style={rectangle, draw, rounded corners, fill=blue!10, minimum width=1.5cm, minimum height=0.8cm, align=center},
+  obs/.style={rectangle, draw, rounded corners, fill=orange!20, minimum width=1.5cm, minimum height=0.8cm, align=center},
+  arrow/.style={->, thick}
+]
+  % Estados ocultos (fila superior)
+  \node[hidden] (x1) {$X_1$};
+  \node[hidden, right=of x1] (x2) {$X_2$};
+  \node[hidden, right=of x2] (x3) {$X_3$};
+
+  % Observaciones (fila inferior)
+  \node[obs, below=of x1] (y1) {$O_1$};
+  \node[obs, below=of x2] (y2) {$O_2$};
+  \node[obs, below=of x3] (y3) {$O_3$};
+
+  % Transiciones entre estados ocultos
+  \draw[arrow] (x1) -- (x2);
+  \draw[arrow] (x2) -- (x3);
+
+  % Emisiones de estados a observaciones
+  \draw[arrow] (x1) -- (y1);
+  \draw[arrow] (x2) -- (y2);
+  \draw[arrow] (x3) -- (y3);
+\end{tikzpicture}
+```
+
+## Diferencia entre cadena de Markov y HMM
+
+| Característica | Cadena de Markov | HMM |
+|---|---|---|
+| Estados | Observables | Ocultos |
+| Observaciones | No hay (o son los mismos estados) | Dependen del estado oculto |
+| Objetivo | Predecir el próximo estado | Inferir estados ocultos y predecir observaciones |
+
+## Ejemplo: modelo del clima con observaciones
+
+```{python}
+#| label: fig-hmm-clima
+#| fig-cap: "HMM: estados ocultos (clima) y observaciones (actividad)"
+
+import numpy as np
+
+# Estados ocultos: soleado, lluvioso
+# Observaciones: caminar, quedarse en casa
+# Matriz de transición
+A = np.array([
+    [0.7, 0.3],  # soleado -> soleado, lluvioso
+    [0.4, 0.6]   # lluvioso -> soleado, lluvioso
+])
+
+# Matriz de emisión
+B = np.array([
+    [0.6, 0.4],  # soleado -> caminar, quedarse
+    [0.2, 0.8]   # lluvioso -> caminar, quedarse
+])
+
+# Distribución inicial
+pi = np.array([0.6, 0.4])
+
+print("Matriz de transición:")
+print(A)
+print("\nMatriz de emisión:")
+print(B)
+print("\nDistribución inicial:")
+print(pi)
+```
+
+## Algoritmo de avance (Forward)
+
+El **algoritmo de avance** calcula la probabilidad de una secuencia de observaciones dada la secuencia de estados ocultos, y se usa para calcular la probabilidad de las observaciones.
+
+$$P(O_1, \dots, O_t) = \sum_{i} \alpha_t(i)$$
+
+Donde $\alpha_t(i)$ es la probabilidad de las observaciones hasta el instante $t$ y estar en el estado $i$ en el instante $t$.
+
+### Ejemplo con código
+
+```{python}
+#| label: fig-forward
+#| fig-cap: "Algoritmo de avance en un HMM"
+
+import numpy as np
+
+def forward(observaciones, A, B, pi):
+    n_estados = A.shape[0]
+    T = len(observaciones)
+    alpha = np.zeros((T, n_estados))
+
+    # Inicialización
+    alpha[0] = pi * B[:, observaciones[0]]
+
+    # Recursión
+    for t in range(1, T):
+        for j in range(n_estados):
+            alpha[t, j] = np.sum(alpha[t-1] * A[:, j]) * B[j, observaciones[t]]
+
+    return alpha
+
+# Observaciones: caminar, caminar, quedarse
+obs = [0, 0, 1]  # 0=caminar, 1=quedarse
+
+alpha = forward(obs, A, B, pi)
+print("Matriz alpha:")
+print(alpha)
+print(f"\nP(observaciones): {alpha[-1].sum():.6f}")
+```
+
+## Algoritmo de Viterbi (decodificación)
+
+El **algoritmo de Viterbi** encuentra la secuencia de estados ocultos más probable dada una secuencia de observaciones.
+
+$$X^* = \arg\max_X P(X | O)$$
+
+### Ejemplo con código
+
+```{python}
+#| label: fig-viterbi
+#| fig-cap: "Algoritmo de Viterbi: decodificación de estados ocultos"
+
+import numpy as np
+
+def viterbi(observaciones, A, B, pi):
+    n_estados = A.shape[0]
+    T = len(observaciones)
+    delta = np.zeros((T, n_estados))
+    psi = np.zeros((T, n_estados), dtype=int)
+
+    # Inicialización
+    delta[0] = pi * B[:, observaciones[0]]
+
+    # Recursión
+    for t in range(1, T):
+        for j in range(n_estados):
+            prob = delta[t-1] * A[:, j]
+            psi[t, j] = np.argmax(prob)
+            delta[t, j] = np.max(prob) * B[j, observaciones[t]]
+
+    # Backtracking
+    estados = np.zeros(T, dtype=int)
+    estados[-1] = np.argmax(delta[-1])
+    for t in range(T - 2, -1, -1):
+        estados[t] = psi[t + 1, estados[t + 1]]
+
+    return estados, delta
+
+# Observaciones: caminar, caminar, quedarse
+obs = [0, 0, 1]
+
+estados, delta = viterbi(obs, A, B, pi)
+print("Secuencia de estados ocultos más probable:")
+print([['soleado', 'lluvioso'][e] for e in estados])
+print("\nObservaciones:")
+print([['caminar', 'quedarse'][o] for o in obs])
+```
+
+## Algoritmo de avance-retroceso (Forward-Backward)
+
+El **algoritmo de avance-retroceso** calcula la probabilidad posterior de cada estado en cada instante, dado todas las observaciones.
+
+$$\gamma_t(i) = P(X_t = s_i | O_1, \dots, O_T)$$
+
+### Ejemplo con código
+
+```{python}
+#| label: fig-forward-backward
+#| fig-cap: "Algoritmo de avance-retroceso: probabilidades posteriores"
+
+import numpy as np
+
+def forward_backward(observaciones, A, B, pi):
+    n_estados = A.shape[0]
+    T = len(observaciones)
+
+    # Forward
+    alpha = np.zeros((T, n_estados))
+    alpha[0] = pi * B[:, observaciones[0]]
+    for t in range(1, T):
+        for j in range(n_estados):
+            alpha[t, j] = np.sum(alpha[t-1] * A[:, j]) * B[j, observaciones[t]]
+
+    # Backward
+    beta = np.zeros((T, n_estados))
+    beta[-1] = 1
+    for t in range(T - 2, -1, -1):
+        for i in range(n_estados):
+            beta[t, i] = np.sum(A[i, :] * B[:, observaciones[t+1]] * beta[t+1])
+
+    # Gamma
+    gamma = alpha * beta
+    gamma = gamma / gamma.sum(axis=1, keepdims=True)
+
+    return alpha, beta, gamma
+
+# Observaciones: caminar, caminar, quedarse
+obs = [0, 0, 1]
+
+alpha, beta, gamma = forward_backward(obs, A, B, pi)
+print("Probabilidades posteriores (gamma):")
+print(gamma)
+print("\nEstado más probable en cada instante:")
+print([['soleado', 'lluvioso'][e] for e in np.argmax(gamma, axis=1)])
+```
+
+## Entrenamiento: algoritmo de avance-retroceso (Baum-Welch)
+
+El **algoritmo de Baum-Welch** (o avance-retroceso) entrena los parámetros del HMM (A, B, pi) a partir de datos observados.
+
+### Ejemplo con código
+
+```{python}
+#| label: fig-baum-welch
+#| fig-cap: "Entrenamiento de un HMM con Baum-Welch"
+
+import numpy as np
+
+def baum_welch(observaciones, n_estados, n_iter=10):
+    n_obs = max(observaciones) + 1
+    T = len(observaciones)
+
+    # Inicialización aleatoria
+    np.random.seed(42)
+    A = np.random.rand(n_estados, n_estados)
+    A = A / A.sum(axis=1, keepdims=True)
+
+    B = np.random.rand(n_estados, n_obs)
+    B = B / B.sum(axis=1, keepdims=True)
+
+    pi = np.random.rand(n_estados)
+    pi = pi / pi.sum()
+
+    for _ in range(n_iter):
+        # Forward
+        alpha = np.zeros((T, n_estados))
+        alpha[0] = pi * B[:, observaciones[0]]
+        for t in range(1, T):
+            for j in range(n_estados):
+                alpha[t, j] = np.sum(alpha[t-1] * A[:, j]) * B[j, observaciones[t]]
+
+        # Backward
+        beta = np.zeros((T, n_estados))
+        beta[-1] = 1
+        for t in range(T - 2, -1, -1):
+            for i in range(n_estados):
+                beta[t, i] = np.sum(A[i, :] * B[:, observaciones[t+1]] * beta[t+1])
+
+        # Gamma
+        gamma = alpha * beta
+        gamma = gamma / gamma.sum(axis=1, keepdims=True)
+
+        # Xi
+        xi = np.zeros((T - 1, n_estados, n_estados))
+        for t in range(T - 1):
+            for i in range(n_estados):
+                for j in range(n_estados):
+                    xi[t, i, j] = alpha[t, i] * A[i, j] * B[j, observaciones[t+1]] * beta[t+1, j]
+            xi[t] = xi[t] / xi[t].sum()
+
+        # Actualización
+        pi = gamma[0]
+        A = xi.sum(axis=0)
+        A = A / A.sum(axis=1, keepdims=True)
+
+        for j in range(n_estados):
+            for k in range(n_obs):
+                B[j, k] = gamma[observaciones == k, j].sum() / gamma[:, j].sum()
+
+    return A, B, pi
+
+# Datos de ejemplo
+obs = [0, 0, 1, 1, 0, 1, 0, 0, 1, 1]
+
+A_est, B_est, pi_est = baum_welch(obs, n_estados=2, n_iter=20)
+print("Matriz de transición estimada:")
+print(np.round(A_est, 3))
+print("\nMatriz de emisión estimada:")
+print(np.round(B_est, 3))
+print("\nDistribución inicial estimada:")
+print(np.round(pi_est, 3))
+```
+
+## Aplicaciones de los HMM
+
+### Reconocimiento de voz
+
+Los HMM se usan para modelar fonemas y palabras en reconocimiento de voz.
+
+### Procesamiento de lenguaje natural
+
+Los HMM se usan para etiquetado de partes de la oración (POS tagging) y reconocimiento de entidades nombradas.
+
+### Bioinformática
+
+Los HMM se usan para modelar secuencias de ADN y proteínas.
+
+```{python}
+#| label: fig-aplicaciones
+#| fig-cap: "Aplicaciones de los HMM"
+
+import numpy as np
+
+# Ejemplo conceptual de etiquetado POS
+# Estados: sustantivo, verbo, adjetivo
+# Observaciones: palabras
+
+# Matriz de transición (simplificada)
+A_pos = np.array([
+    [0.5, 0.3, 0.2],
+    [0.2, 0.6, 0.2],
+    [0.3, 0.2, 0.5]
+])
+
+print("Matriz de transición de categorías gramaticales:")
+print(A_pos)
+```
+
+## Resumen
+
+| Algoritmo | Objetivo | Fórmula principal |
+|---|---|---|
+| Avance (Forward) | Calcular $P(O)$ | $\alpha_t(i) = \sum_j \alpha_{t-1}(j) A_{ji} B_i(O_t)$ |
+| Viterbi | Encontrar $X^*$ más probable | $\delta_t(j) = \max_i \delta_{t-1}(i) A_{ij} B_j(O_t)$ |
+| Avance-retroceso | Calcular $P(X_t | O)$ | $\gamma_t(i) = \frac{\alpha_t(i) \beta_t(i)}{\sum_j \alpha_t(j) \beta_t(j)}$ |
+| Baum-Welch | Entrenar parámetros | Actualización iterativa de A, B, pi |
+
+## Ejercicios
+
+::: {.content-visible when-profile="estudiante"}
+1. Implementa el algoritmo de avance para el HMM del clima y calcula $P(\text{caminar}, \text{caminar}, \text{quedarse})$.
+2. Implementa el algoritmo de Viterbi para el mismo HMM y encuentra la secuencia de estados ocultos más probable para las observaciones del ejercicio anterior.
+3. Explica con tus palabras la diferencia entre una cadena de Markov y un HMM. Da un ejemplo de cada uno.
+4. Investiga una aplicación real de los HMM en tu área de interés y describe cómo se modela el problema.
+:::
+
+::: {.content-visible when-profile="docente"}
+**Soluciones:**
+
+1. El algoritmo de avance calcula $\alpha_t(i)$ iterativamente. La probabilidad final es $\sum_i \alpha_T(i)$.
+
+2. Viterbi calcula $\delta_t(j)$ y $\psi_t(j)$ iterativamente, y luego hace backtracking para encontrar la secuencia de estados más probable.
+
+3. Una cadena de Markov tiene estados observables; un HMM tiene estados ocultos y observaciones que dependen de ellos. Ejemplo de cadena de Markov: el clima (soleado, nublado, lluvioso). Ejemplo de HMM: el clima (oculto) y las actividades (observadas).
+
+4. Ejemplo: en reconocimiento de voz, los estados ocultos son los fonemas y las observaciones son las señales de audio. En bioinformática, los estados ocultos son regiones codificantes/no codificantes y las observaciones son las bases de ADN.
+
+**Nota pedagógica**: Los ejercicios 1 y 2 son útiles para que los estudiantes implementen los algoritmos desde cero y comprendan su funcionamiento. Enfatizar la diferencia entre el algoritmo de avance (calcula probabilidades) y Viterbi (encuentra la secuencia más probable).
+:::

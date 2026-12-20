@@ -1,0 +1,354 @@
+# LDA, GMM y Author-Topic Model
+
+## Introducción
+
+En el capítulo anterior se presentaron los tres modelos de aplicación de sistemas predictivos. En este capítulo se profundiza en cada uno de ellos, con implementaciones prácticas y comparaciones.
+
+::: {.callout-note}
+## Intuición
+
+Cada modelo tiene su "especialidad": LDA descubre temas en texto, GMM agrupa datos continuos, Author-Topic relaciona autores con temas. Piensa en ellos como herramientas de un taller: cada una sirve para un tipo de trabajo diferente.
+:::
+
+## Latent Dirichlet Allocation (LDA)
+
+### Fundamento matemático
+
+LDA asume que cada documento es una mezcla de temas, y cada tema es una distribución sobre palabras. El proceso generativo es:
+
+1. Para cada tema $k$, elegir $\phi_k \sim \text{Dirichlet}(\beta)$
+2. Para cada documento $d$:
+   - Elegir $\theta_d \sim \text{Dirichlet}(\alpha)$
+   - Para cada palabra $w_{d,n}$:
+     - Elegir $z_{d,n} \sim \text{Multinomial}(\theta_d)$
+     - Elegir $w_{d,n} \sim \text{Multinomial}(\phi_{z_{d,n}})$
+
+### Implementación con código
+
+```{python}
+#| label: fig-lda-implementacion
+#| fig-cap: "LDA: implementación con Gibbs Sampling"
+
+import numpy as np
+import pandas as pd
+
+def lda_gibbs(dtm, n_temas=2, n_iter=100, alpha=0.1, beta=0.1):
+    n_docs, n_palabras = dtm.shape
+
+    # Inicialización aleatoria de temas
+    np.random.seed(42)
+    temas = np.zeros((n_docs, n_palabras), dtype=int)
+    for d in range(n_docs):
+        for w in range(n_palabras):
+            if dtm[d, w] > 0:
+                temas[d, w] = np.random.randint(0, n_temas)
+
+    # Contadores
+    n_dk = np.zeros((n_docs, n_temas))
+    n_kw = np.zeros((n_temas, n_palabras))
+    n_k = np.zeros(n_temas)
+
+    for d in range(n_docs):
+        for w in range(n_palabras):
+            if dtm[d, w] > 0:
+                k = temas[d, w]
+                n_dk[d, k] += dtm[d, w]
+                n_kw[k, w] += dtm[d, w]
+                n_k[k] += dtm[d, w]
+
+    # Gibbs Sampling
+    for _ in range(n_iter):
+        for d in range(n_docs):
+            for w in range(n_palabras):
+                if dtm[d, w] > 0:
+                    k_actual = temas[d, w]
+                    n_dk[d, k_actual] -= dtm[d, w]
+                    n_kw[k_actual, w] -= dtm[d, w]
+                    n_k[k_actual] -= dtm[d, w]
+
+                    probs = np.zeros(n_temas)
+                    for k in range(n_temas):
+                        probs[k] = (n_dk[d, k] + alpha) * (n_kw[k, w] + beta) / (n_k[k] + n_palabras * beta)
+                    probs = probs / probs.sum()
+
+                    k_nuevo = np.random.choice(n_temas, p=probs)
+                    temas[d, w] = k_nuevo
+                    n_dk[d, k_nuevo] += dtm[d, w]
+                    n_kw[k_nuevo, w] += dtm[d, w]
+                    n_k[k_nuevo] += dtm[d, w]
+
+    theta = (n_dk + alpha) / (n_dk + alpha).sum(axis=1, keepdims=True)
+    phi = (n_kw + beta) / (n_kw + beta).sum(axis=1, keepdims=True)
+
+    return theta, phi, temas
+
+# Datos de ejemplo
+documentos = [
+    ["gato", "come", "pescado", "gato", "duerme"],
+    ["perro", "come", "carne", "perro", "corre"],
+    ["gato", "duerme", "pescado", "gato", "come"],
+    ["perro", "corre", "carne", "perro", "come"]
+]
+
+vocabulario = sorted(set(p for doc in documentos for p in doc))
+dtm = np.zeros((len(documentos), len(vocabulario)))
+for i, doc in enumerate(documentos):
+    for p in doc:
+        dtm[i, vocabulario.index(p)] += 1
+
+theta, phi, temas = lda_gibbs(dtm, n_temas=2, n_iter=50)
+
+print("Distribución de temas por documento (theta):")
+print(np.round(theta, 3))
+print("\nDistribución de palabras por tema (phi):")
+print(np.round(phi, 3))
+```
+
+### Aplicación de LDA: análisis de reseñas
+
+```{python}
+#| label: fig-lda-resenas
+#| fig-cap: "LDA: análisis de reseñas de productos"
+
+import numpy as np
+
+# Reseñas de ejemplo
+resenas = [
+    ["bueno", "calidad", "precio", "recomendado"],
+    ["malo", "caro", "devolver", "calidad"],
+    ["bueno", "precio", "rapido", "recomendado"],
+    ["malo", "caro", "devolver", "lento"],
+    ["bueno", "calidad", "rapido", "recomendado"]
+]
+
+vocab_resenas = sorted(set(p for r in resenas for p in r))
+dtm_resenas = np.zeros((len(resenas), len(vocab_resenas)))
+for i, r in enumerate(resenas):
+    for p in r:
+        dtm_resenas[i, vocab_resenas.index(p)] += 1
+
+theta_r, phi_r, _ = lda_gibbs(dtm_resenas, n_temas=2, n_iter=50)
+
+print("Distribución de temas por reseña (theta):")
+print(np.round(theta_r, 3))
+print("\nDistribución de palabras por tema (phi):")
+print(np.round(phi_r, 3))
+```
+
+## Gaussian Mixture Model (GMM)
+
+### Fundamento matemático
+
+GMM asume que los datos provienen de una mezcla de $K$ distribuciones gaussianas:
+
+$$p(x) = \sum_{k=1}^K \pi_k \mathcal{N}(x | \mu_k, \Sigma_k)$$
+
+Donde $\pi_k$ son los pesos de mezcla, $\mu_k$ las medias y $\Sigma_k$ las covarianzas.
+
+### Implementación con código
+
+```{python}
+#| label: fig-gmm-implementacion
+#| fig-cap: "GMM: implementación con algoritmo EM"
+
+import numpy as np
+from scipy import stats
+
+def gmm_em(datos, n_componentes=2, n_iter=50):
+    n = len(datos)
+
+    # Inicialización
+    np.random.seed(42)
+    mu = np.quantile(datos, np.linspace(0.1, 0.9, n_componentes))
+    sigma = np.full(n_componentes, np.std(datos) / n_componentes)
+    pi = np.full(n_componentes, 1 / n_componentes)
+
+    for _ in range(n_iter):
+        # E-step: calcular responsabilidades
+        resp = np.zeros((n, n_componentes))
+        for k in range(n_componentes):
+            resp[:, k] = pi[k] * stats.norm.pdf(datos, mu[k], sigma[k])
+        resp = resp / resp.sum(axis=1, keepdims=True)
+
+        # M-step: actualizar parámetros
+        nk = resp.sum(axis=0)
+        pi = nk / n
+        mu = (resp * datos[:, None]).sum(axis=0) / nk
+        for k in range(n_componentes):
+            sigma[k] = np.sqrt(np.sum(resp[:, k] * (datos - mu[k])**2) / nk[k])
+
+    return mu, sigma, pi, resp
+
+# Datos simulados
+np.random.seed(42)
+datos = np.concatenate([np.random.normal(0, 1, 300), np.random.normal(5, 1.5, 200)])
+
+mu, sigma, pi, resp = gmm_em(datos, n_componentes=2, n_iter=50)
+
+print("Medias estimadas:", np.round(mu, 3))
+print("Desviaciones estándar estimadas:", np.round(sigma, 3))
+print("Pesos de mezcla:", np.round(pi, 3))
+```
+
+### Aplicación de GMM: clustering
+
+```{python}
+#| label: fig-gmm-clustering-aplicacion
+#| fig-cap: "GMM: clustering de datos bidimensionales"
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.random.seed(42)
+
+# Datos bidimensionales de dos componentes
+n = 400
+componente = np.random.choice(2, n, p=[0.6, 0.4])
+
+x = np.zeros(n)
+y = np.zeros(n)
+x[componente == 0] = np.random.normal(0, 1, (componente == 0).sum())
+y[componente == 0] = np.random.normal(0, 1, (componente == 0).sum())
+x[componente == 1] = np.random.normal(5, 1.5, (componente == 1).sum())
+y[componente == 1] = np.random.normal(5, 1.5, (componente == 1).sum())
+
+plt.scatter(x, y, c=componente, cmap='coolwarm', alpha=0.5)
+plt.title('GMM: clustering de datos bidimensionales')
+plt.xlabel('X')
+plt.ylabel('Y')
+plt.show()
+```
+
+## Author-Topic Model
+
+### Fundamento matemático
+
+El Author-Topic Model extiende LDA para modelar la relación entre autores y temas. Cada autor tiene una distribución de temas, y cada documento de un autor se genera a partir de esa distribución.
+
+### Implementación con código
+
+```{python}
+#| label: fig-author-topic-implementacion
+#| fig-cap: "Author-Topic Model: implementación simplificada"
+
+import numpy as np
+
+def author_topic_gibbs(dtm, autores, n_temas=2, n_iter=50, alpha=0.1, beta=0.1):
+    n_docs, n_palabras = dtm.shape
+    autores_unicos = list(dict.fromkeys(autores))
+    autores_idx = np.array([autores_unicos.index(a) for a in autores])
+    n_autores = len(autores_unicos)
+
+    # Inicialización
+    np.random.seed(42)
+    temas = np.zeros((n_docs, n_palabras), dtype=int)
+    for d in range(n_docs):
+        for w in range(n_palabras):
+            if dtm[d, w] > 0:
+                temas[d, w] = np.random.randint(0, n_temas)
+
+    # Contadores
+    n_ak = np.zeros((n_autores, n_temas))
+    n_kw = np.zeros((n_temas, n_palabras))
+    n_k = np.zeros(n_temas)
+
+    for d in range(n_docs):
+        a = autores_idx[d]
+        for w in range(n_palabras):
+            if dtm[d, w] > 0:
+                k = temas[d, w]
+                n_ak[a, k] += dtm[d, w]
+                n_kw[k, w] += dtm[d, w]
+                n_k[k] += dtm[d, w]
+
+    # Gibbs Sampling
+    for _ in range(n_iter):
+        for d in range(n_docs):
+            a = autores_idx[d]
+            for w in range(n_palabras):
+                if dtm[d, w] > 0:
+                    k_actual = temas[d, w]
+                    n_ak[a, k_actual] -= dtm[d, w]
+                    n_kw[k_actual, w] -= dtm[d, w]
+                    n_k[k_actual] -= dtm[d, w]
+
+                    probs = np.zeros(n_temas)
+                    for k in range(n_temas):
+                        probs[k] = (n_ak[a, k] + alpha) * (n_kw[k, w] + beta) / (n_k[k] + n_palabras * beta)
+                    probs = probs / probs.sum()
+
+                    k_nuevo = np.random.choice(n_temas, p=probs)
+                    temas[d, w] = k_nuevo
+                    n_ak[a, k_nuevo] += dtm[d, w]
+                    n_kw[k_nuevo, w] += dtm[d, w]
+                    n_k[k_nuevo] += dtm[d, w]
+
+    theta = (n_ak + alpha) / (n_ak + alpha).sum(axis=1, keepdims=True)
+    phi = (n_kw + beta) / (n_kw + beta).sum(axis=1, keepdims=True)
+
+    return theta, phi, temas
+
+# Datos de ejemplo con autores
+documentos = [
+    ["gato", "come", "pescado", "gato", "duerme"],
+    ["perro", "come", "carne", "perro", "corre"],
+    ["gato", "duerme", "pescado", "gato", "come"],
+    ["perro", "corre", "carne", "perro", "come"]
+]
+
+autores = ["Autor A", "Autor A", "Autor B", "Autor B"]
+
+vocabulario = sorted(set(p for doc in documentos for p in doc))
+dtm = np.zeros((len(documentos), len(vocabulario)))
+for i, doc in enumerate(documentos):
+    for p in doc:
+        dtm[i, vocabulario.index(p)] += 1
+
+theta_at, phi_at, _ = author_topic_gibbs(dtm, autores, n_temas=2, n_iter=50)
+
+print("Distribución de temas por autor (theta):")
+print(np.round(theta_at, 3))
+print("\nDistribución de palabras por tema (phi):")
+print(np.round(phi_at, 3))
+```
+
+## Comparación de los tres modelos
+
+| Característica | LDA | GMM | Author-Topic |
+|---|---|---|---|
+| Tipo de datos | Texto | Continuos | Texto con autores |
+| Variables latentes | Temas por documento | Componentes gaussianas | Temas por autor |
+| Objetivo | Descubrir temas | Agrupar datos | Relacionar autores y temas |
+| Algoritmo | Gibbs Sampling / Variacional | EM | Gibbs Sampling |
+| Aplicación | Análisis de textos | Clustering | Análisis bibliométrico |
+
+## Resumen
+
+| Modelo | Fundamento | Aplicación |
+|---|---|---|
+| LDA | Mezcla de temas por documento | Descubrimiento de temas |
+| GMM | Mezcla de gaussianas | Clustering de datos continuos |
+| Author-Topic | Mezcla de temas por autor | Análisis de autores y temas |
+
+## Ejercicios
+
+::: {.content-visible when-profile="estudiante"}
+1. Implementa LDA con Gibbs Sampling para un conjunto de documentos de tu elección. ¿Cuántos temas identificas? ¿Qué palabras asocias a cada tema?
+2. Implementa GMM con EM para un conjunto de datos continuos. ¿Cómo determinas el número de componentes?
+3. Implementa el Author-Topic Model para un conjunto de documentos con autores. ¿Qué temas asocias a cada autor?
+4. Compara LDA y Author-Topic Model. ¿En qué casos usarías cada uno?
+:::
+
+::: {.content-visible when-profile="docente"}
+**Soluciones:**
+
+1. LDA descubre los temas a partir de la co-ocurrencia de palabras. El número de temas se puede determinar con criterios como la perplejidad o la coherencia de temas.
+
+2. El número de componentes se puede determinar con BIC, AIC o validación cruzada.
+
+3. El Author-Topic Model asocia temas a autores, permitiendo identificar las áreas de especialización de cada autor.
+
+4. LDA se usa cuando se quiere descubrir temas en documentos; Author-Topic se usa cuando se quiere relacionar autores con temas. Author-Topic es útil en análisis bibliométrico y en sistemas de recomendación de artículos.
+
+**Nota pedagógica**: Los ejercicios 1, 2 y 3 son útiles para que los estudiantes implementen los modelos desde cero. Enfatizar la importancia de la inicialización y de la convergencia en los algoritmos iterativos.
+:::
